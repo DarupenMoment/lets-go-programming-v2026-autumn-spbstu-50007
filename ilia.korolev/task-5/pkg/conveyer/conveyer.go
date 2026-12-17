@@ -198,10 +198,10 @@ func (c *Conveyer) Send(input string, data string) error {
 
 func (c *Conveyer) Recv(output string) (string, error) {
 	c.mu.RLock()
-	channel, ok := c.channels[output]
+	channel, exists := c.channels[output]
 	c.mu.RUnlock()
 
-	if !ok {
+	if !exists {
 		return "", fmt.Errorf("%w: %s", ErrChanNotFound, output)
 	}
 
