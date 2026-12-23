@@ -1,7 +1,6 @@
 package wifi_test
 
 import (
-	"errors"
 	"fmt"
 	"net"
 	"testing"
@@ -13,8 +12,6 @@ import (
 )
 
 //go:generate mockery --name=WiFiHandle --testonly --quiet --outpkg wifi_test --output .
-
-var errIface = errors.New("interfaces error")
 
 func TestGetAddresses(t *testing.T) {
 	t.Parallel()
@@ -35,8 +32,8 @@ func TestGetAddresses(t *testing.T) {
 		},
 		{
 			name:    "interfaces error",
-			mockErr: errIface,
-			wantErr: errIface,
+			mockErr: net.ErrClosed,
+			wantErr: net.ErrClosed,
 		},
 	}
 
@@ -64,6 +61,54 @@ func TestGetAddresses(t *testing.T) {
 	}
 }
 
+func TestGetNames(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		rawNames []string
+		mockErr  error
+		wantErr  error
+	}{
+		{
+			name:     "success",
+			rawNames: []string{"wlan0", "wlan1"},
+		},
+		{
+			name:     "empty",
+			rawNames: []string{},
+		},
+		{
+			name:    "interfaces error",
+			mockErr: net.ErrClosed,
+			wantErr: net.ErrClosed,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			mockWiFi := NewWiFiHandle(t)
+			service := myWifi.New(mockWiFi)
+
+			mockedIfaces := buildNamedInterfaces(tc.rawNames)
+			mockWiFi.On("Interfaces").Return(mockedIfaces, tc.mockErr).Once()
+
+			got, err := service.GetNames()
+			if tc.wantErr != nil {
+				require.ErrorIs(t, err, tc.wantErr)
+				require.Nil(t, got)
+
+				return
+			}
+
+			require.NoError(t, err)
+			require.Equal(t, tc.rawNames, got)
+		})
+	}
+}
+
 func buildInterfaces(t *testing.T, addrs []string) []*wifi.Interface {
 	t.Helper()
 
@@ -80,6 +125,22 @@ func buildInterfaces(t *testing.T, addrs []string) []*wifi.Interface {
 			PHY:          1,
 			Device:       1,
 			Type:         wifi.InterfaceTypeAPVLAN,
+		})
+	}
+
+	return ifaces
+}
+
+func buildNamedInterfaces(names []string) []*wifi.Interface {
+	ifaces := make([]*wifi.Interface, 0, len(names))
+
+	for i, name := range names {
+		ifaces = append(ifaces, &wifi.Interface{
+			Index:  i + 1,
+			Name:   name,
+			PHY:    1,
+			Device: 1,
+			Type:   wifi.InterfaceTypeAPVLAN,
 		})
 	}
 

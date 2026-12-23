@@ -1,18 +1,13 @@
 package db_test
 
 import (
-	"errors"
+	"database/sql"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/require"
 
 	"ilia.korolev/task-6/internal/db"
-)
-
-var (
-	errQuery = errors.New("query failed")
-	errRow   = errors.New("row read failed")
 )
 
 func TestGetNames(t *testing.T) {
@@ -70,9 +65,9 @@ func runNameQueryTests(
 		{
 			name: "query error",
 			setupMock: func(mock sqlmock.Sqlmock) {
-				mock.ExpectQuery(query).WillReturnError(errQuery)
+				mock.ExpectQuery(query).WillReturnError(sql.ErrConnDone)
 			},
-			wantErr: errQuery,
+			wantErr: sql.ErrConnDone,
 		},
 		{
 			name: "scan error on nil value",
@@ -90,10 +85,10 @@ func runNameQueryTests(
 				rows := sqlmock.NewRows([]string{"name"}).
 					AddRow("Alice").
 					AddRow("Bob").
-					RowError(1, errRow)
+					RowError(1, sql.ErrTxDone)
 				mock.ExpectQuery(query).WillReturnRows(rows)
 			},
-			wantErr: errRow,
+			wantErr: sql.ErrTxDone,
 		},
 	}
 
