@@ -14,10 +14,10 @@ import (
 
 //go:generate mockery --name=WiFiHandle --testonly --quiet --outpkg wifi_test --output .
 
+var errIface = errors.New("interfaces error")
+
 func TestGetAddresses(t *testing.T) {
 	t.Parallel()
-
-	errIface := errors.New("interfaces error")
 
 	tests := []struct {
 		name     string
@@ -54,6 +54,7 @@ func TestGetAddresses(t *testing.T) {
 			if tc.wantErr != nil {
 				require.ErrorIs(t, err, tc.wantErr)
 				require.Nil(t, got)
+
 				return
 			}
 
@@ -67,6 +68,7 @@ func buildInterfaces(t *testing.T, addrs []string) []*wifi.Interface {
 	t.Helper()
 
 	ifaces := make([]*wifi.Interface, 0, len(addrs))
+
 	for i, addrStr := range addrs {
 		hwAddr, err := net.ParseMAC(addrStr)
 		require.NoError(t, err)
@@ -80,6 +82,7 @@ func buildInterfaces(t *testing.T, addrs []string) []*wifi.Interface {
 			Type:         wifi.InterfaceTypeAPVLAN,
 		})
 	}
+
 	return ifaces
 }
 
@@ -87,10 +90,13 @@ func parseAddrs(t *testing.T, addrs []string) []net.HardwareAddr {
 	t.Helper()
 
 	res := make([]net.HardwareAddr, 0, len(addrs))
+
 	for _, addrStr := range addrs {
 		hwAddr, err := net.ParseMAC(addrStr)
 		require.NoError(t, err)
+
 		res = append(res, hwAddr)
 	}
+
 	return res
 }

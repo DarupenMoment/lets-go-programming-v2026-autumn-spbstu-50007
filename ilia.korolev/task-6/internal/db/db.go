@@ -19,11 +19,13 @@ func New(db Database) DBService {
 
 func (service DBService) GetNames() ([]string, error) {
 	query := "SELECT name FROM users"
+
 	return service.queryNames(query)
 }
 
 func (service DBService) GetUniqueNames() ([]string, error) {
 	query := "SELECT DISTINCT name FROM users"
+
 	return service.queryNames(query)
 }
 
@@ -35,11 +37,14 @@ func (service DBService) queryNames(query string) ([]string, error) {
 	defer rows.Close()
 
 	var names []string
+
 	for rows.Next() {
 		var name string
+
 		if err := rows.Scan(&name); err != nil {
 			return nil, fmt.Errorf("rows scanning: %w", err)
 		}
+
 		names = append(names, name)
 	}
 

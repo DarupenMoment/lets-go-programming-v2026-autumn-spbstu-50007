@@ -10,11 +10,34 @@ import (
 	"ilia.korolev/task-6/internal/db"
 )
 
+var (
+	errQuery = errors.New("query failed")
+	errRow   = errors.New("row read failed")
+)
+
 func TestGetNames(t *testing.T) {
 	t.Parallel()
 
-	errQuery := errors.New("query failed")
-	errRow := errors.New("row read failed")
+	runNameQueryTests(t, "SELECT name FROM users", func(s db.DBService) ([]string, error) {
+		return s.GetNames()
+	}, []string{"Alice", "Bob", "Alice"})
+}
+
+func TestGetUniqueNames(t *testing.T) {
+	t.Parallel()
+
+	runNameQueryTests(t, "SELECT DISTINCT name FROM users", func(s db.DBService) ([]string, error) {
+		return s.GetUniqueNames()
+	}, []string{"Alice", "Bob"})
+}
+
+func runNameQueryTests(
+	t *testing.T,
+	query string,
+	call func(db.DBService) ([]string, error),
+	wantRows []string,
+) {
+	t.Helper()
 
 	tests := []struct {
 		name      string
@@ -26,26 +49,28 @@ func TestGetNames(t *testing.T) {
 		{
 			name: "success",
 			setupMock: func(mock sqlmock.Sqlmock) {
-				rows := sqlmock.NewRows([]string{"name"}).
-					AddRow("Alice").
-					AddRow("Bob").
-					AddRow("Alice")
-				mock.ExpectQuery("SELECT name FROM users").WillReturnRows(rows)
+				rows := sqlmock.NewRows([]string{"name"})
+
+				for _, name := range wantRows {
+					rows.AddRow(name)
+				}
+
+				mock.ExpectQuery(query).WillReturnRows(rows)
 			},
-			want: []string{"Alice", "Bob", "Alice"},
+			want: wantRows,
 		},
 		{
 			name: "empty result",
 			setupMock: func(mock sqlmock.Sqlmock) {
 				rows := sqlmock.NewRows([]string{"name"})
-				mock.ExpectQuery("SELECT name FROM users").WillReturnRows(rows)
+				mock.ExpectQuery(query).WillReturnRows(rows)
 			},
 			want: nil,
 		},
 		{
 			name: "query error",
 			setupMock: func(mock sqlmock.Sqlmock) {
-				mock.ExpectQuery("SELECT name FROM users").WillReturnError(errQuery)
+				mock.ExpectQuery(query).WillReturnError(errQuery)
 			},
 			wantErr: errQuery,
 		},
@@ -55,7 +80,7 @@ func TestGetNames(t *testing.T) {
 				rows := sqlmock.NewRows([]string{"name"}).
 					AddRow("Alice").
 					AddRow(nil)
-				mock.ExpectQuery("SELECT name FROM users").WillReturnRows(rows)
+				mock.ExpectQuery(query).WillReturnRows(rows)
 			},
 			errSubstr: "rows scanning",
 		},
@@ -66,7 +91,7 @@ func TestGetNames(t *testing.T) {
 					AddRow("Alice").
 					AddRow("Bob").
 					RowError(1, errRow)
-				mock.ExpectQuery("SELECT name FROM users").WillReturnRows(rows)
+				mock.ExpectQuery(query).WillReturnRows(rows)
 			},
 			wantErr: errRow,
 		},
@@ -78,6 +103,7 @@ func TestGetNames(t *testing.T) {
 
 			conn, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual))
 			require.NoError(t, err)
+
 			defer func() {
 				mock.ExpectClose()
 				require.NoError(t, conn.Close())
@@ -85,17 +111,21 @@ func TestGetNames(t *testing.T) {
 			}()
 
 			tc.setupMock(mock)
+
 			service := db.New(conn)
 
-			got, err := service.GetNames()
+			got, err := call(service)
 			if tc.wantErr != nil {
 				require.ErrorIs(t, err, tc.wantErr)
 				require.Nil(t, got)
+
 				return
 			}
+
 			if tc.errSubstr != "" {
 				require.ErrorContains(t, err, tc.errSubstr)
 				require.Nil(t, got)
+
 				return
 			}
 
@@ -103,27 +133,4 @@ func TestGetNames(t *testing.T) {
 			require.Equal(t, tc.want, got)
 		})
 	}
-}
-
-func TestGetUniqueNames(t *testing.T) {
-	t.Parallel()
-
-	conn, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual))
-	require.NoError(t, err)
-	defer func() {
-		mock.ExpectClose()
-		require.NoError(t, conn.Close())
-		require.NoError(t, mock.ExpectationsWereMet())
-	}()
-
-	rows := sqlmock.NewRows([]string{"name"}).
-		AddRow("Alice").
-		AddRow("Bob")
-	mock.ExpectQuery("SELECT DISTINCT name FROM users").WillReturnRows(rows)
-
-	service := db.New(conn)
-	got, err := service.GetUniqueNames()
-
-	require.NoError(t, err)
-	require.Equal(t, []string{"Alice", "Bob"}, got)
 }
